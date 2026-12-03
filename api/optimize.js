@@ -21,9 +21,9 @@ Token fields are counts for the run window: new input, cache reads, cache writes
 
 Return a JSON object with two fields:
 - inefficiencies: an array of short sentences. Each sentence must name the step numbers or the token category it comes from. If the data does not show waste, return an empty array.
-- prompt: a string the user can paste into Grok Bot, or null when you cannot name a concrete change. When present, tell Grok Bot to do the same task, use the same input, and meet the same output requirements, then list only the changes that reduce tokens.
+- prompt: one string the user can paste into Grok Bot, or null when you cannot name a concrete change. Write exactly one prompt that does the whole task. Put the task, the input, and the output requirements in that prompt, and fold every token-saving change into the same prompt. Ask for the final result directly. Do not write a numbered list, a sequence of steps, or a plan that tells Grok Bot to work through the run step by step.
 
-Prefer fewer repeated tool calls, reusing a result already in the steps, stopping after a failed action instead of a fallback, and not sending the same status twice. Do not suggest a change the steps do not support.`
+Use the run only to decide which waste to prevent: a repeated tool call, a fallback after a failed action, and the same status sent twice. Do not suggest a change the steps do not support. Do not tell Grok Bot to repeat those steps.`
 
 export async function POST(request) {
   let body

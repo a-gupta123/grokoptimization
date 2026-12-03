@@ -682,8 +682,9 @@ function App() {
           <div className="save-run">
             <h3>Usage optimization</h3>
             <p>
-              OpenAI reads the steps and the token totals, then writes a prompt you can paste back
-              into Grok Bot. The request does not include the CSV, billing item ids, or account ids.
+              OpenAI reads the steps and the token totals, then writes one prompt that does the
+              whole task. Paste that prompt back into Grok Bot. The request does not include the
+              CSV, billing item ids, or account ids.
             </p>
             {canOptimize(trace.trace.steps) ? (
               <button type="button" onClick={writeOptimization} disabled={optimizeBusy}>
