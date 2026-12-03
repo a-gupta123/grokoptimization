@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import sampleUsage from '../fixtures/sample/personal-unified-usage.csv?raw'
-import { matchRunUsage, parseTimestamp, parseUsageExport, summarizeWindow, type UsageEvent } from './parseUsage'
+import { matchRunUsage, parseTimestamp, parseUsageExport, summarizeWindow, usageFromCsv, type UsageEvent } from './parseUsage'
 import { tokenDelta } from './savedRuns'
 
 const START = '2026-11-23T14:28:08.026Z'
@@ -102,6 +102,30 @@ describe('usage export', () => {
     if (!matched.ok) return
     expect(matched.events.map((event) => event.billingItemId)).toEqual(['same-id'])
     expect(matched.events[0].tokens['prompt-text-tokens']).toBe(10)
+  })
+
+  it('uses every Grok Bot event time in the CSV, including the latest', () => {
+    const parsed = parseUsageExport(
+      csv([
+        row('later', '2026-11-23T15:00:00.000Z', 'grok-bot', fullCounts),
+        row('earlier', '2026-11-23T14:00:00.000Z', 'grok-bot', fullCounts),
+        row('other-product', '2026-11-23T16:00:00.000Z', 'grok-api', fullCounts),
+        row('later', '2026-11-23T15:00:01.000Z', 'grok-bot', {
+          'prompt-text-tokens': 1,
+          'cached-prompt-text-tokens': 1,
+          'cache-write-text-tokens': 1,
+          'completion-text-tokens': 1,
+        }),
+      ]),
+    )
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const window = usageFromCsv(parsed.events)
+    expect(window.ok).toBe(true)
+    if (!window.ok) return
+    expect(window.events.map((event) => event.billingItemId)).toEqual(['later', 'earlier'])
+    expect(window.start).toBe('2026-11-23T14:00:00.000Z')
+    expect(window.end).toBe('2026-11-23T15:00:00.000Z')
   })
 
   it('compares window totals as run B minus run A', () => {

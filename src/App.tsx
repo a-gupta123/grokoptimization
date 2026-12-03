@@ -16,9 +16,8 @@ import {
   type StoredTokens,
 } from './savedRuns'
 import {
-  matchRunUsage,
-  parseTimestamp,
   parseUsageExport,
+  usageFromCsv,
   summarizeWindow,
   TOKEN_FIELDS,
   type TokenRollup,
@@ -217,10 +216,6 @@ function App() {
   const [traceText, setTraceText] = useState('')
   const [fileKey, setFileKey] = useState(0)
   const [usageDrag, setUsageDrag] = useState(false)
-  const [start, setStart] = useState('')
-  const [end, setEnd] = useState('')
-  const [timesConfirmed, setTimesConfirmed] = useState(false)
-  const [timeError, setTimeError] = useState<string | null>(null)
   const [savedTasks, setSavedTasks] = useState<SavedTask[]>([])
   const [loadingSavedRuns, setLoadingSavedRuns] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -240,8 +235,7 @@ function App() {
   const usage = usageText.trim() ? parseUsageExport(usageText) : null
   const trace = parseTrace(traceText)
   const preview = usage?.ok ? usage.events.slice(0, PREVIEW_LIMIT) : []
-  const matched =
-    timesConfirmed && usage?.ok ? matchRunUsage(usage.events, start, end) : null
+  const matched = usage?.ok ? usageFromCsv(usage.events) : null
   const matchedPreview = matched?.ok ? matched.events.slice(0, PREVIEW_LIMIT) : []
   const windowUsage = matched?.ok ? summarizeWindow(matched.events) : null
   const taskKey = trace?.ok ? (redactAccounts(trace.trace.task ?? '').trim() || null) : null
@@ -267,8 +261,6 @@ function App() {
   }, [])
 
   useEffect(() => {
-    setTimesConfirmed(false)
-    setTimeError(null)
     setCopiedFinding(null)
     setPassed(null)
     setSaveError(null)
@@ -277,8 +269,6 @@ function App() {
     setOptimizeReview(null)
     setOptimizeCopied(false)
     if (trace?.ok) {
-      setStart(trace.trace.start)
-      setEnd(trace.trace.end)
       setCheckDraft(defaultSuccessCheck(trace.trace.outputRequirements))
     }
   }, [traceText])
@@ -377,32 +367,6 @@ function App() {
     }
   }, [])
 
-  function changeTime(which: 'start' | 'end', value: string) {
-    setTimesConfirmed(false)
-    setTimeError(null)
-    if (which === 'start') setStart(value)
-    else setEnd(value)
-  }
-
-  function confirmTimes() {
-    const startMs = parseTimestamp(start)
-    const endMs = parseTimestamp(end)
-    if (startMs == null || endMs == null) {
-      setTimeError(
-        'Enter a start and an end with a timezone offset, such as 2026-11-23T14:28:08.026Z or 2026-11-23T09:28:08.026-05:00.',
-      )
-      setTimesConfirmed(false)
-      return
-    }
-    if (endMs < startMs) {
-      setTimeError('The end time is before the start time.')
-      setTimesConfirmed(false)
-      return
-    }
-    setTimeError(null)
-    setTimesConfirmed(true)
-  }
-
   async function saveRun() {
     if (!trace?.ok || !taskKey) {
       setSaveError('This trace has no task, so it cannot be saved for a later comparison.')
@@ -426,8 +390,8 @@ function App() {
         outputRequirements: trace.trace.outputRequirements,
         successCheck,
         passed,
-        start,
-        end,
+        start: matched?.ok ? matched.start : '',
+        end: matched?.ok ? matched.end : '',
         usage: windowUsage,
         steps: trace.trace.steps,
       })
@@ -523,7 +487,7 @@ function App() {
             , set the date range to include the run, and click Export CSV above the events table. The
             file is named personal-unified-usage plus the date. Skip the daily and hourly totals.
           </li>
-          <li>Confirm the start and end. The page totals tokens in that window.</li>
+          <li>The page totals the Grok Bot rows in that CSV, from the earliest event time through the latest.</li>
           <li>When the trace has real actions or tool calls, choose Write an optimization prompt and paste that prompt back into Grok Bot.</li>
           <li>Save the run. After you run the revised prompt, compare the two runs by tokens, step changes, and the same success check.</li>
         </ol>
@@ -676,23 +640,6 @@ function App() {
             )}
             <h3>Result</h3>
             <p>{trace.trace.result ?? 'No result in this trace.'}</p>
-            <h3>Run times</h3>
-            <p>
-              Suggested from the first entry and the later of the last entry and
-              persistedAt, in UTC. Change either time if the run window is wrong.
-            </p>
-            <label className="trace-field">
-              Start
-              <input value={start} onChange={(event) => changeTime('start', event.target.value)} />
-            </label>
-            <label className="trace-field">
-              End
-              <input value={end} onChange={(event) => changeTime('end', event.target.value)} />
-            </label>
-            <button type="button" onClick={confirmTimes} disabled={timesConfirmed}>
-              {timesConfirmed ? 'Times confirmed' : 'Confirm times'}
-            </button>
-            {timeError && <p className="note bad">{timeError}</p>}
           </div>
         )}
       </section>
@@ -701,25 +648,14 @@ function App() {
         <h2>Analysis</h2>
         {usingSample && (
           <p className="note">
-            {timesConfirmed
-              ? 'Sample result. These totals come from the sanitized fixture matched to the sample transcript.'
-              : 'Sample result. Confirm the run times to match the sanitized CSV to this transcript.'}
+            Sample result. These totals come from the Grok Bot rows in the sanitized CSV.
           </p>
         )}
         {!trace?.ok && <p>Paste a trace to review the run.</p>}
-        {trace?.ok && !timesConfirmed && (
-          <p>Confirm or fix the run times before analyzing this run.</p>
-        )}
-        {trace?.ok && timesConfirmed && !usage && (
-          <p>Upload the usage events CSV to match rows in this window.</p>
-        )}
-        {trace?.ok && timesConfirmed && usage && !usage.ok && (
-          <p className="note bad">{usage.error}</p>
-        )}
-        {trace?.ok && timesConfirmed && usage?.ok && matched && !matched.ok && (
-          <p className="note bad">{matched.error}</p>
-        )}
-        {trace?.ok && timesConfirmed && matched?.ok && windowUsage && (
+        {!usage && <p>Upload the usage events CSV. Totals use the Grok Bot rows in that file.</p>}
+        {usage && !usage.ok && <p className="note bad">{usage.error}</p>}
+        {matched && !matched.ok && <p className="note bad">{matched.error}</p>}
+        {matched?.ok && windowUsage && (
           <>
             <h3>Usage in the run window</h3>
             <dl className="usage-summary">
@@ -734,7 +670,7 @@ function App() {
               </div>
             </dl>
             <p className="note">
-              {start} inclusive through {end} exclusive. Repeated billing item ids are kept once.
+              {matched.start} through {matched.end}, from the CSV. Repeated billing item ids are kept once.
               {matched.events.length > matchedPreview.length
                 ? ` Showing the first ${matchedPreview.length} rows.`
                 : ''}
@@ -742,7 +678,7 @@ function App() {
             {matchedPreview.length > 0 && <UsageTable events={matchedPreview} />}
           </>
         )}
-        {trace?.ok && timesConfirmed && (
+        {trace?.ok && (
           <div className="save-run">
             <h3>Usage optimization</h3>
             <p>
@@ -788,7 +724,7 @@ function App() {
             )}
           </div>
         )}
-        {trace?.ok && timesConfirmed && (
+        {trace?.ok && (
           <div className="save-run">
             <h3>Save this run</h3>
             <p>

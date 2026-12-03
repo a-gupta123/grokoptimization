@@ -125,6 +125,37 @@ export function parseTimestamp(value: string): number | null {
   return Number.isFinite(ms) ? ms : null
 }
 
+export function usageFromCsv(events: UsageEvent[]):
+  | { ok: true; events: UsageEvent[]; start: string; end: string }
+  | { ok: false; error: string } {
+  const seen = new Set<string>()
+  const matched: UsageEvent[] = []
+  for (const event of events) {
+    if (event.product.trim() !== 'grok-bot') continue
+    if (parseTimestamp(event.eventTime) == null) continue
+    const id = event.billingItemId.trim()
+    if (id) {
+      if (seen.has(id)) continue
+      seen.add(id)
+    }
+    matched.push(event)
+  }
+  if (matched.length === 0) {
+    return { ok: false, error: 'The CSV has no Grok Bot usage events.' }
+  }
+  let earliest = matched[0]
+  let latest = matched[0]
+  for (const event of matched) {
+    const time = parseTimestamp(event.eventTime)
+    if (time == null) continue
+    const earliestMs = parseTimestamp(earliest.eventTime)
+    const latestMs = parseTimestamp(latest.eventTime)
+    if (earliestMs == null || time < earliestMs) earliest = event
+    if (latestMs == null || time > latestMs) latest = event
+  }
+  return { ok: true, events: matched, start: earliest.eventTime, end: latest.eventTime }
+}
+
 export function matchRunUsage(
   events: UsageEvent[],
   start: string,
