@@ -2,6 +2,12 @@
 
 Append each prompt used to change this app or the incident-digest bot. Newest entry first. Include the date and the prompt text.
 
+## 2026-12-02
+
+commit it to the github and push it to the vercel site
+
+I want to use the openai api to analyze the data with ai so that it can provide a prompt that actually addresses inefficiencies in useage in the workflow
+
 ## 2026-11-25
 
 Deploy with the configured hosting account and verify imports, copy buttons, saved runs, and comparison at the public URL. Add the project link to my portfolio if you have access to the repo.

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import sampleUsage from '../fixtures/sample/personal-unified-usage.csv?raw'
 import sampleTrace from '../fixtures/sample/transcript.json?raw'
+import { buildOptimizeRequest, canOptimize } from './optimizeRequest'
 import { parseTrace } from './parseTrace'
 import {
   compareSteps,
@@ -228,6 +229,12 @@ function App() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
   const [compareChoice, setCompareChoice] = useState<Record<string, { left: string; right: string }>>({})
+  const [optimizeBusy, setOptimizeBusy] = useState(false)
+  const [optimizeError, setOptimizeError] = useState<string | null>(null)
+  const [optimizeReview, setOptimizeReview] = useState<{ inefficiencies: string[]; prompt: string | null } | null>(
+    null,
+  )
+  const [optimizeCopied, setOptimizeCopied] = useState(false)
 
   const usage = usageText.trim() ? parseUsageExport(usageText) : null
   const trace = parseTrace(traceText)
@@ -265,6 +272,9 @@ function App() {
     setPassed(null)
     setSaveError(null)
     setSaveMessage(null)
+    setOptimizeError(null)
+    setOptimizeReview(null)
+    setOptimizeCopied(false)
     if (trace?.ok) {
       setStart(trace.trace.start)
       setEnd(trace.trace.end)
@@ -392,6 +402,47 @@ function App() {
     requestAnimationFrame(() => {
       document.getElementById('saved-runs')?.scrollIntoView({ block: 'start' })
     })
+  }
+
+  async function writeOptimization() {
+    if (!trace?.ok) return
+    setOptimizeBusy(true)
+    setOptimizeError(null)
+    setOptimizeReview(null)
+    setOptimizeCopied(false)
+    try {
+      const response = await fetch('/api/optimize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          buildOptimizeRequest({
+            task: trace.trace.task,
+            input: trace.trace.input,
+            outputRequirements: trace.trace.outputRequirements,
+            result: trace.trace.result,
+            steps: trace.trace.steps,
+            findings: trace.trace.findings,
+            usage: windowUsage,
+          }),
+        ),
+      })
+      const data: unknown = await response.json()
+      const record = data && typeof data === 'object' ? (data as { error?: unknown; inefficiencies?: unknown; prompt?: unknown }) : {}
+      if (!response.ok) {
+        setOptimizeError(typeof record.error === 'string' ? record.error : 'The optimization request failed.')
+        return
+      }
+      setOptimizeReview({
+        inefficiencies: Array.isArray(record.inefficiencies)
+          ? record.inefficiencies.filter((item): item is string => typeof item === 'string')
+          : [],
+        prompt: typeof record.prompt === 'string' && record.prompt.trim() ? record.prompt : null,
+      })
+    } catch {
+      setOptimizeError('The optimization request failed.')
+    } finally {
+      setOptimizeBusy(false)
+    }
   }
 
   function trySample() {
@@ -610,6 +661,52 @@ function App() {
             </p>
             {matchedPreview.length > 0 && <UsageTable events={matchedPreview} />}
           </>
+        )}
+        {trace?.ok && timesConfirmed && (
+          <div className="save-run">
+            <h3>Usage optimization</h3>
+            <p>
+              OpenAI reads the steps and the token totals, then writes a prompt you can paste back
+              into Grok Bot. The request does not include the CSV, billing item ids, or account ids.
+            </p>
+            {canOptimize(trace.trace.steps) ? (
+              <button type="button" onClick={writeOptimization} disabled={optimizeBusy}>
+                {optimizeBusy ? 'Writing prompt…' : 'Write an optimization prompt'}
+              </button>
+            ) : (
+              <p>
+                This trace does not include the actions or tool calls needed to find usage waste.
+              </p>
+            )}
+            {optimizeError && <p className="note bad">{optimizeError}</p>}
+            {optimizeReview && (
+              <>
+                {optimizeReview.inefficiencies.length > 0 ? (
+                  <ul className="findings">
+                    {optimizeReview.inefficiencies.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>No concrete token waste was found in this run.</p>
+                )}
+                {optimizeReview.prompt && (
+                  <>
+                    <pre className="prompt-text optimize-prompt">{optimizeReview.prompt}</pre>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const copied = await copyText(optimizeReview.prompt ?? '', '.optimize-prompt')
+                        setOptimizeCopied(copied)
+                      }}
+                    >
+                      {optimizeCopied ? 'Copied' : 'Copy prompt'}
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
         )}
         {trace?.ok && timesConfirmed && (
           <div className="save-run">

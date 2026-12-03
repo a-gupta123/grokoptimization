@@ -30,6 +30,7 @@ type RunBrief = {
 
 export type ParsedTrace = {
   task: string | null
+  input: string | null
   steps: WorkflowStep[]
   findings: Finding[]
   result: string | null
@@ -393,11 +394,12 @@ export function workflowFindings(steps: WorkflowStep[], brief: RunBrief): Findin
 }
 
 function withFindings(
-  trace: Omit<ParsedTrace, 'findings' | 'outputRequirements'>,
+  trace: Omit<ParsedTrace, 'findings' | 'outputRequirements' | 'input'>,
   brief: RunBrief,
 ): ParsedTrace {
   return {
     ...trace,
+    input: brief.input,
     outputRequirements: brief.outputRequirements,
     findings: workflowFindings(trace.steps, brief),
   }
