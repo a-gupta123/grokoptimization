@@ -2,6 +2,8 @@ import type { WorkflowStep } from './parseTrace'
 import type { WindowUsage } from './parseUsage'
 
 const STORAGE_KEY = 'grokop.analyzed-runs'
+const DATABASE_NAME = 'grokop'
+const TASK_STORE = 'saved-tasks'
 
 export type StoredTokens = {
   total: number | null
@@ -150,9 +152,9 @@ export function compareSteps(left: StoredStep[], right: StoredStep[]): StepChang
   return [{ kind: 'unchanged', count: unchanged }, ...raw]
 }
 
-export function loadSavedTasks(storage: Storage = localStorage): SavedTask[] {
+function readLegacyTasks(): SavedTask[] {
   try {
-    const parsed: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? '[]')
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
     if (!Array.isArray(parsed)) return []
     return parsed.filter(isSavedTask)
   } catch {
@@ -160,8 +162,57 @@ export function loadSavedTasks(storage: Storage = localStorage): SavedTask[] {
   }
 }
 
-export function writeSavedTasks(tasks: SavedTask[], storage: Storage = localStorage) {
-  storage.setItem(STORAGE_KEY, JSON.stringify(tasks))
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, 1)
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(TASK_STORE, { keyPath: 'task' })
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+
+async function updateSavedTasks(update?: (tasks: SavedTask[]) => SavedTask[]): Promise<SavedTask[]> {
+  const database = await openDatabase()
+  const legacy = readLegacyTasks()
+  try {
+    const tasks = await new Promise<SavedTask[]>((resolve, reject) => {
+      const transaction = database.transaction(TASK_STORE, 'readwrite')
+      const store = transaction.objectStore(TASK_STORE)
+      const request = store.getAll()
+      let next: SavedTask[] = []
+      transaction.oncomplete = () => resolve(next)
+      transaction.onabort = () => reject(transaction.error)
+      request.onsuccess = () => {
+        const saved = request.result as SavedTask[]
+        const existing = saved.length === 0 ? legacy : saved
+        next = update ? update(existing) : existing
+        const savedByTask = new Map(saved.map((entry) => [entry.task, entry]))
+        for (const entry of next) {
+          if (savedByTask.get(entry.task) !== entry) store.put(entry)
+        }
+      }
+    })
+    if (legacy.length > 0) {
+      try {
+        localStorage.removeItem(STORAGE_KEY)
+      } catch {
+        // The IndexedDB transaction has already committed.
+      }
+    }
+    return tasks
+  } finally {
+    database.close()
+  }
+}
+
+export function loadSavedTasks(): Promise<SavedTask[]> {
+  return updateSavedTasks()
+}
+
+export function saveAnalyzedRun(input: Parameters<typeof addSavedRun>[1]): Promise<SavedTask[]> {
+  return updateSavedTasks((tasks) => addSavedRun(tasks, input))
 }
 
 function isSavedTask(value: unknown): value is SavedTask {

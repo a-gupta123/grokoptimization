@@ -3,14 +3,13 @@ import sampleUsage from '../fixtures/sample/personal-unified-usage.csv?raw'
 import sampleTrace from '../fixtures/sample/transcript.json?raw'
 import { parseTrace } from './parseTrace'
 import {
-  addSavedRun,
   compareSteps,
   defaultSuccessCheck,
   loadSavedTasks,
   redactAccounts,
   sameSuccessCheck,
+  saveAnalyzedRun,
   tokenDelta,
-  writeSavedTasks,
   type SavedRun,
   type SavedTask,
   type StoredTokens,
@@ -221,6 +220,9 @@ function App() {
   const [timesConfirmed, setTimesConfirmed] = useState(false)
   const [timeError, setTimeError] = useState<string | null>(null)
   const [savedTasks, setSavedTasks] = useState<SavedTask[]>([])
+  const [loadingSavedRuns, setLoadingSavedRuns] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const [passed, setPassed] = useState<boolean | null>(null)
   const [checkDraft, setCheckDraft] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -240,7 +242,20 @@ function App() {
   const usingSample = usageText === sampleUsage && traceText.trim() === sampleTrace.trim()
 
   useEffect(() => {
-    setSavedTasks(loadSavedTasks())
+    let active = true
+    loadSavedTasks().then(
+      (tasks) => {
+        if (!active) return
+        setSavedTasks(tasks)
+        setLoadingSavedRuns(false)
+      },
+      () => {
+        if (!active) return
+        setLoadError('Saved runs could not be loaded from this browser.')
+        setLoadingSavedRuns(false)
+      },
+    )
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
@@ -326,7 +341,7 @@ function App() {
     setTimesConfirmed(true)
   }
 
-  function saveRun() {
+  async function saveRun() {
     if (!trace?.ok || !taskKey) {
       setSaveError('This trace has no task, so it cannot be saved for a later comparison.')
       return
@@ -339,25 +354,29 @@ function App() {
       setSaveError('Enter the success check this run should be judged against.')
       return
     }
-    const next = addSavedRun(savedTasks, {
-      task: taskKey,
-      outputRequirements: trace.trace.outputRequirements,
-      successCheck,
-      passed,
-      start,
-      end,
-      usage: windowUsage,
-      steps: trace.trace.steps,
-    })
+    setSaving(true)
+    setSaveError(null)
+    setSaveMessage(null)
+    let next: SavedTask[]
     try {
-      writeSavedTasks(next)
+      next = await saveAnalyzedRun({
+        task: taskKey,
+        outputRequirements: trace.trace.outputRequirements,
+        successCheck,
+        passed,
+        start,
+        end,
+        usage: windowUsage,
+        steps: trace.trace.steps,
+      })
     } catch {
       setSaveError('The browser could not store this run.')
-      setSaveMessage(null)
       return
+    } finally {
+      setSaving(false)
     }
     setSavedTasks(next)
-    setSaveError(null)
+    setLoadError(null)
     setSaveMessage('Saved. Compare it with another run of this task under Saved runs.')
     setPassed(null)
     const saved = next.find((item) => item.task === taskKey)
@@ -630,8 +649,8 @@ function App() {
                 Did not pass
               </label>
             </div>
-            <button type="button" onClick={saveRun}>
-              Save run
+            <button type="button" onClick={saveRun} disabled={loadingSavedRuns || saving}>
+              {saving ? 'Saving…' : 'Save run'}
             </button>
             {saveError && <p className="note bad">{saveError}</p>}
             {saveMessage && <p className="note ok">{saveMessage}</p>}
@@ -641,7 +660,11 @@ function App() {
 
       <section id="saved-runs">
         <h2>Saved runs</h2>
-        {savedTasks.length === 0 ? (
+        {loadingSavedRuns ? (
+          <p>Loading saved runs…</p>
+        ) : loadError ? (
+          <p className="note bad">{loadError}</p>
+        ) : savedTasks.length === 0 ? (
           <p>No analyzed runs are saved in this browser yet.</p>
         ) : (
           savedTasks.map((item) => {
