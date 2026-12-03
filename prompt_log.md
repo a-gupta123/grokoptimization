@@ -4,6 +4,18 @@ Append each prompt used to change this app or the incident-digest bot. Newest en
 
 ## 2026-12-02
 
+For your GrokBot Dashboard, the easiest edit I’d make yourself is to reorder the token usage columns in the saved-run comparison table. Put new input and output next to each other, followed by cache reads and cache writes. Search your code for the visible column labels, then move the headers and their corresponding values together. Open two saved runs to check that each number still appears under the right heading.
+
+push this to the vercel page
+
+ok i put it there, try making the open ai thing work now that it has the api key
+
+give a link to the to how to get tot he usage csv and make it more clear how to get that usage csv from cursor
+
+push it to vercel
+
+put a clear and concise instruction section at the top of the page to instruct users on how to use the site
+
 commit it to the github and push it to the vercel site
 
 I want to use the openai api to analyze the data with ai so that it can provide a prompt that actually addresses inefficiencies in useage in the workflow

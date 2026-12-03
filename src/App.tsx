@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import sampleUsage from '../fixtures/sample/personal-unified-usage.csv?raw'
 import sampleTrace from '../fixtures/sample/transcript.json?raw'
 import { buildOptimizeRequest, canOptimize } from './optimizeRequest'
@@ -103,9 +103,9 @@ function runLabel(run: SavedRun) {
 const TOKEN_ROWS: { label: string; key: keyof StoredTokens }[] = [
   { label: 'Total tokens', key: 'total' },
   { label: 'New input', key: 'newInput' },
+  { label: 'Output', key: 'output' },
   { label: 'Cache reads', key: 'cacheReads' },
   { label: 'Cache writes', key: 'cacheWrites' },
-  { label: 'Output', key: 'output' },
   { label: 'Matched billing rows', key: 'rows' },
 ]
 
@@ -216,6 +216,7 @@ function App() {
   const [usageText, setUsageText] = useState('')
   const [traceText, setTraceText] = useState('')
   const [fileKey, setFileKey] = useState(0)
+  const [usageDrag, setUsageDrag] = useState(false)
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
   const [timesConfirmed, setTimesConfirmed] = useState(false)
@@ -324,6 +325,57 @@ function App() {
     }
     reader.readAsText(file)
   }
+
+  const onUsageFileRef = useRef(onUsageFile)
+  onUsageFileRef.current = onUsageFile
+
+  useEffect(() => {
+    function hasFiles(event: DragEvent) {
+      return [...(event.dataTransfer?.types ?? [])].includes('Files')
+    }
+
+    function onDragEnter(event: DragEvent) {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      setUsageDrag(true)
+    }
+
+    function onDragOver(event: DragEvent) {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    }
+
+    function onDragLeave(event: DragEvent) {
+      if (
+        event.clientX > 0 &&
+        event.clientY > 0 &&
+        event.clientX < window.innerWidth &&
+        event.clientY < window.innerHeight
+      ) {
+        return
+      }
+      setUsageDrag(false)
+    }
+
+    function onDrop(event: DragEvent) {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      setUsageDrag(false)
+      onUsageFileRef.current(event.dataTransfer?.files?.[0])
+    }
+
+    window.addEventListener('dragenter', onDragEnter)
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter)
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('dragleave', onDragLeave)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
 
   function changeTime(which: 'start' | 'end', value: string) {
     setTimesConfirmed(false)
@@ -458,28 +510,56 @@ function App() {
   return (
     <main className="prompt-page">
       <h1>Grok run review</h1>
-      <p>Upload a usage events CSV and paste the run trace JSON from the same run.</p>
+      <section className="how-to">
+        <h2>How to use this</h2>
+        <p>Review one Grok Bot run against its usage, then paste a tighter prompt back into Grok Bot.</p>
+        <ol>
+          <li>Run the task in Grok Bot. Copy the prompt under Run trace JSON, send it, and paste the reply. A transcript JSON works too.</li>
+          <li>
+            Drop the usage events CSV on the page, or choose the file. In Cursor, open{' '}
+            <a href="https://cursor.com/dashboard/usage" target="_blank" rel="noreferrer">
+              Usage
+            </a>
+            , set the date range to include the run, and click Export CSV above the events table. The
+            file is named personal-unified-usage plus the date. Skip the daily and hourly totals.
+          </li>
+          <li>Confirm the start and end. The page totals tokens in that window.</li>
+          <li>When the trace has real actions or tool calls, choose Write an optimization prompt and paste that prompt back into Grok Bot.</li>
+          <li>Save the run. After you run the revised prompt, compare the two runs by tokens, step changes, and the same success check.</li>
+        </ol>
+        <p>To see the layout first, try the sanitized sample. Its text is redacted, so it will not produce an optimization prompt.</p>
+      </section>
       <button type="button" className="sample" onClick={trySample}>
         Try the sanitized sample
       </button>
 
       <section id="usage-csv">
         <h2>Usage events CSV</h2>
+        <p>From Cursor:</p>
+        <ol>
+          <li>
+            Open{' '}
+            <a href="https://cursor.com/dashboard/usage" target="_blank" rel="noreferrer">
+              cursor.com/dashboard/usage
+            </a>
+            .
+          </li>
+          <li>Set the date range so it includes the Grok Bot run.</li>
+          <li>Click Export CSV above the events table.</li>
+          <li>
+            Drop that file on the box below, or choose it. It is named personal-unified-usage plus the
+            date, and it lists each event with Event Time, Product, and token counts.
+          </li>
+        </ol>
         <p>
-          Open{' '}
-          <a href="https://grok.com/dashboard" target="_blank" rel="noreferrer">
-            grok.com/dashboard
+          If the account is billed on Grok instead, export the usage events from{' '}
+          <a href="https://grok.com/dashboard/usage" target="_blank" rel="noreferrer">
+            grok.com/dashboard/usage
           </a>
-          , go to Usage, and export the usage events. The download is named
-          personal-unified-usage plus the date. If the account is still billed
-          through Cursor, export it from Usage on{' '}
-          <a href="https://cursor.com/dashboard" target="_blank" rel="noreferrer">
-            cursor.com/dashboard
-          </a>
-          .
+          . Skip the daily totals and hourly totals downloads.
         </p>
-        <label className="file-field">
-          Usage events file
+        <label className={usageDrag ? 'file-field dropping' : 'file-field'}>
+          <span>{usageName || 'Drop the downloaded CSV here, or choose a file'}</span>
           <input
             key={fileKey}
             type="file"

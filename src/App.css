@@ -75,6 +75,21 @@
   margin-top: 32px;
 }
 
+.how-to {
+  margin-top: 0;
+}
+
+.how-to ol,
+#usage-csv ol {
+  margin: 0 0 16px;
+  padding-left: 1.25rem;
+}
+
+.how-to li + li,
+#usage-csv li + li {
+  margin-top: 8px;
+}
+
 .prompt-page p {
   margin: 0 0 16px;
 }
@@ -137,6 +152,23 @@
   display: grid;
   gap: 8px;
   margin-bottom: 12px;
+}
+
+.file-field {
+  padding: 20px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  cursor: pointer;
+}
+
+.file-field.dropping {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+.file-field input {
+  font: inherit;
 }
 
 .sample {
