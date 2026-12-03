@@ -1,13 +1,8 @@
 # Prompt log
 
-Append each prompt used to change this app or the incident-digest bot. Newest entry first. Include the date and the prompt text.
-
-## 2026-12-03
-
-now push all the prompts from today across all chats into the prompt log
+Append each prompt used to change this app or the incident-digest bot.
 
 ## 2026-12-02
-
 
 I want to use the openai api to analyze the data with ai so that it can provide a prompt that actually addresses inefficiencies in useage in the workflow
 
