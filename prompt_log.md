@@ -8,58 +8,6 @@ now push all the prompts from today across all chats into the prompt log
 
 ## 2026-12-02
 
-What does the sae this run feature do
-
-push these chnages to the vercel app
-
-when you write the optimization prompt, write one prompt that does everything instead of doing steps
-
-push these changes to the vercel site so that it doesn't need the start and end fields
-
-remove this dates part, just get it from the csv
-
-push it to the vercel site
-
-change the choose file thing so that i can drag and drop my file from after i download it
-
-now push this to my portfolio website
-https://a-gupta123.vercel.app/
-
-push this now to the vercel site so it also works there
-
-So can it reach openai now, like is it using ai to analyze all the inputs?
-
-Which of the following features from the assignment writeup does your project include? (ideally 2+)
-*
-Frontend-backend communication (e.g., fetch + API endpoint)
-Thoughtful third-party API usage with secure keys
-Use of a database
-Use of Expo and/or React Native or something else that allows it to run on a physical phone
-Substantial data analysis or visualization
-Exceptionally rich interactivity through a technology we haven't explored yet, like WebGL
-Use of a computer vision or ML module/algorithm
-
-doesn't this project have frontend backend communication and thoughtufil api usage and substancial data anlyssis
-
-push this to the vercel page
-
-ok i put it there, try making the open ai thing work now that it has the api key
-
-no i don't want to put it on the site, show me a secure env or somewher i can put it
-
-i ahve the api key, where should i put it
-
-so does the openai key work?
-
-why did it crash
-
-give a link to the to how to get tot he usage csv and make it more clear how to get that usage csv from cursor
-
-push it to vercel
-
-put a clear and concise instruction section at the top of the page to instruct users on how to use the site
-
-commit it to the github and push it to the vercel site
 
 I want to use the openai api to analyze the data with ai so that it can provide a prompt that actually addresses inefficiencies in useage in the workflow
 
@@ -68,18 +16,6 @@ Wait tell me if the app currently follow this workflow:
 Feed the app the grokbot run trace after putting the prompt into grokbot, then also feed the usage csv from the cursor account -> then the app analyzes all this data and works with it to find places where the workflow could be further optimized to save usage -> returns a prompt for the user to feed back into their grokbot for the grokbot to follow these optimizations
 
 wait how do you analyze the grokbot trace if you don't use ai
-
-Which of the following features from the assignment writeup does your project include? (ideally 2+)
-*
-Frontend-backend communication (e.g., fetch + API endpoint)
-Thoughtful third-party API usage with secure keys
-Use of a database
-Use of Expo and/or React Native or something else that allows it to run on a physical phone
-Substantial data analysis or visualization
-Exceptionally rich interactivity through a technology we haven't explored yet, like WebGL
-Use of a computer vision or ML module/algorithm
-
-which of these does this project have
 
 host this on vercel
 
