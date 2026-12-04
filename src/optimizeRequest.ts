@@ -8,11 +8,24 @@ const MAX_TEXT = 500
 export type OptimizeStep = {
   number: number
   action: string | null
-  toolCalls: { name: string | null; arguments: string | null; result: string | null }[]
+  toolCalls: {
+    name: string | null
+    arguments: string | null
+    result: string | null
+    resultChars: number | null
+    usedLater: boolean | null
+  }[]
   result: string | null
   failed: boolean
   fallback: boolean
   statusText: string | null
+  prefixStable: boolean | null
+  tokens: {
+    newInput: number | null
+    cacheReads: number | null
+    cacheWrites: number | null
+    output: number | null
+  } | null
 }
 
 export type OptimizeUsage = {
@@ -82,11 +95,15 @@ export function buildOptimizeRequest(input: {
         name: clip(call.name),
         arguments: clip(call.arguments),
         result: clip(call.result),
+        resultChars: call.resultChars,
+        usedLater: call.usedLater,
       })),
       result: clip(step.result),
       failed: step.failed,
       fallback: step.fallback,
       statusText: clip(step.statusText),
+      prefixStable: step.prefixStable,
+      tokens: step.tokens,
     })),
     findings: input.findings.map((finding) => ({
       kind: finding.kind,

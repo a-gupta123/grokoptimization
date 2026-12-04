@@ -23,7 +23,14 @@ Return a JSON object with two fields:
 - inefficiencies: an array of short sentences. Each sentence must name the step numbers or the token category it comes from. If the data does not show waste, return an empty array.
 - prompt: one string the user can paste into Grok Bot, or null when you cannot name a concrete change. Write exactly one prompt that does the whole task. Put the task, the input, and the output requirements in that prompt, and fold every token-saving change into the same prompt. Ask for the final result directly. Do not write a numbered list, a sequence of steps, or a plan that tells Grok Bot to work through the run step by step.
 
-Use the run only to decide which waste to prevent: a repeated tool call, a fallback after a failed action, and the same status sent twice. Do not suggest a change the steps do not support. Do not tell Grok Bot to repeat those steps.`
+Use the run only to decide which waste to prevent. Name the concrete change in the one prompt:
+- the same tool name and arguments called more than once: call it once and reuse the result
+- a tool result with usedLater false, or a resultChars much larger than the final answer: do not load that full result
+- a failed step followed by fallback true: stop and report the failure
+- the same statusText posted twice: send that status once
+- prefixStable false, or cache writes where the prefix was paraphrased: keep one stable prefix and do not paraphrase it
+- a step whose tokens are high: name that step's new input, cache writes, or output and say what to send less of
+Do not suggest a change the steps do not support. Do not tell Grok Bot to repeat those steps.`
 
 export async function POST(request) {
   let body

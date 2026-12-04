@@ -2,6 +2,15 @@ export type ToolCall = {
   name: string | null
   arguments: string | null
   result: string | null
+  resultChars: number | null
+  usedLater: boolean | null
+}
+
+export type StepTokens = {
+  newInput: number | null
+  cacheReads: number | null
+  cacheWrites: number | null
+  output: number | null
 }
 
 export type WorkflowStep = {
@@ -13,10 +22,12 @@ export type WorkflowStep = {
   failureDetail: string | null
   fallback: boolean
   statusText: string | null
+  prefixStable: boolean | null
+  tokens: StepTokens | null
 }
 
 export type Finding = {
-  kind: 'repeated-lookup' | 'failed-fallback' | 'repeated-status'
+  kind: 'repeated-lookup' | 'failed-fallback' | 'repeated-status' | 'unused-result' | 'cold-prefix'
   steps: number[]
   explanation: string
   prompt: string
@@ -130,7 +141,33 @@ function blankStep(number: number): WorkflowStep {
     failureDetail: null,
     fallback: false,
     statusText: null,
+    prefixStable: null,
+    tokens: null,
   }
+}
+
+function finiteNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value)
+  return null
+}
+
+function flag(value: unknown): boolean | null {
+  if (typeof value === 'boolean') return value
+  return null
+}
+
+function stepTokens(value: unknown): StepTokens | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const record = value as Entry
+  const tokens = {
+    newInput: finiteNumber(record.newInput),
+    cacheReads: finiteNumber(record.cacheReads),
+    cacheWrites: finiteNumber(record.cacheWrites),
+    output: finiteNumber(record.output),
+  }
+  if (Object.values(tokens).every((count) => count == null)) return null
+  return tokens
 }
 
 function failureDetail(record: Entry, resultText: string | null): string | null {
@@ -188,10 +225,11 @@ function parseToolCall(value: unknown): { call: ToolCall; failed: boolean; failu
   const name = textOf(record.name) ?? textOf(record.tool)
   const args = jsonText(record.arguments ?? record.args)
   const result = jsonText(record.result)
+  const resultChars = finiteNumber(record.resultChars) ?? (result ? result.length : null)
   if (!name && !args && !result && record.failed !== true && record.fallback !== true) return null
   const detail = failureDetail(record, result)
   return {
-    call: { name, arguments: args, result },
+    call: { name, arguments: args, result, resultChars, usedLater: flag(record.usedLater) },
     failed: detail != null,
     failureDetail: detail,
     fallback: marksFallback(record, null, name),
@@ -220,6 +258,8 @@ function stepFromValue(value: unknown, number: number): WorkflowStep | null {
   step.failureDetail = detail
   step.fallback = marksFallback(record, action, textOf(record.tool) ?? textOf(record.name))
   step.statusText = statusTextOf(record, action)
+  step.prefixStable = flag(record.prefixStable)
+  step.tokens = stepTokens(record.tokens)
 
   const nested = Array.isArray(record.toolCalls) ? record.toolCalls : []
   const single = parseToolCall({
@@ -388,6 +428,40 @@ export function workflowFindings(steps: WorkflowStep[], brief: RunBrief): Findin
       explanation: `${stepList(unique)} repeat the status “${status}”.`,
       prompt: findingPrompt(`Send the status "${status}" once, and do not post it again.`, brief),
     })
+  }
+
+  for (const step of steps) {
+    for (const call of step.toolCalls) {
+      if (call.usedLater !== false) continue
+      const size = call.resultChars ?? call.result?.length ?? 0
+      if (size < 2000) continue
+      const name = call.name ?? 'the tool'
+      findings.push({
+        kind: 'unused-result',
+        steps: [step.number],
+        explanation: `Step ${step.number} loaded ${size.toLocaleString('en-US')} characters from ${name}, and a later step did not use that result.`,
+        prompt: findingPrompt(
+          `Do not load the full result of ${name}. Read only the part the final answer uses.`,
+          brief,
+        ),
+      })
+    }
+    if (step.prefixStable === false) {
+      const waste = step.tokens
+      const counts =
+        waste && (waste.newInput != null || waste.cacheWrites != null)
+          ? ` New input ${waste.newInput ?? 'unknown'}, cache writes ${waste.cacheWrites ?? 'unknown'}.`
+          : ''
+      findings.push({
+        kind: 'cold-prefix',
+        steps: [step.number],
+        explanation: `Step ${step.number} paraphrased the prompt prefix, so the call could not reuse the cache.${counts}`,
+        prompt: findingPrompt(
+          'Put the standing rules in a stable prefix at the top of the prompt, and do not paraphrase them between calls.',
+          brief,
+        ),
+      })
+    }
   }
 
   return findings

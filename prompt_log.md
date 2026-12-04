@@ -2,6 +2,10 @@
 
 Append each prompt used to change this app or the incident-digest bot.
 
+## 2026-12-04
+
+Ok so change the prompt on the grok optimization project, so that it can request all of this info from grokbot, which will make the analysis more insightful, so that the propmt the web app outputs at the end can directly address these issues. push all these changes onto the vercel site.
+
 ## 2026-12-02
 
 I want to use the openai api to analyze the data with ai so that it can provide a prompt that actually addresses inefficiencies in useage in the workflow

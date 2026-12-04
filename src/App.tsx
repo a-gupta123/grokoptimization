@@ -25,21 +25,37 @@ import {
 } from './parseUsage'
 import './App.css'
 
-export const RUN_TRACE_PROMPT = `Reply with one JSON object and no other text. Describe the run you just finished. Use null for anything you do not know. Do not guess.
+export const RUN_TRACE_PROMPT = `Reply with one JSON object and no other text. Describe the run you just finished. Use null for anything you do not know. Do not guess, and do not replace a tool name, argument, or result with [redacted].
 
 {
   "task": null,
   "input": null,
-  "steps": null,
-  "toolCalls": null,
-  "finalResult": null,
+  "outputRequirements": null,
   "start": null,
-  "end": null
+  "end": null,
+  "finalResult": null,
+  "steps": [
+    {
+      "action": null,
+      "failed": null,
+      "error": null,
+      "fallback": null,
+      "statusText": null,
+      "prefixStable": null,
+      "tokens": { "newInput": null, "cacheReads": null, "cacheWrites": null, "output": null },
+      "toolCalls": [
+        { "name": null, "arguments": null, "result": null, "resultChars": null, "usedLater": null }
+      ]
+    }
+  ]
 }
 
-When you know the steps, steps is an array of short strings in the order they happened. When you know the tool calls, toolCalls is an array in the order they ran, and each item has this shape: {"order": 1, "name": null, "arguments": null, "result": null}. Use null for a tool call's name, arguments, or result when that part is unknown. Use null for steps or toolCalls when you do not know them.
-finalResult is the run's final answer. Use null when there is no final result yet or you do not know it.
-start and end are the run's start and end times, each with a timezone. Prefer an offset, such as 2026-11-24T20:28:00-05:00. If you know the timezone name and not the offset, use the name, such as 2026-11-24T20:28:00 America/New_York. Use null when a time is unknown.`
+task is the task you were given. input is the input for that task. outputRequirements is what the answer had to contain and how it had to be shaped. finalResult is the run's final answer.
+steps is every step in order. action is what you did. failed is true when the step failed. error is the failure text. fallback is true when the step was a second attempt after a failure. statusText is the status you posted, or null when the step was not a status update.
+prefixStable is true when this model call reused the same prompt prefix as an earlier call, false when the prefix was paraphrased, and null when you do not know.
+tokens is that model call's counts: new input, cache reads, cache writes, and output. Use null for a count you do not know.
+Each toolCalls item is one tool call on that step. name is the tool name. arguments is the exact arguments. result is the result. When the result is longer than 500 characters, put the first 500 characters in result and the full length in resultChars. usedLater is true when a later step used that result, false when the result was discarded, and null when you do not know.
+start and end are the run's start and end, each with a timezone offset, such as 2026-11-24T20:28:00-05:00. Use null when a time is unknown.`
 
 const PREVIEW_LIMIT = 100
 
@@ -76,9 +92,11 @@ function UsageTable({ events }: { events: UsageEvent[] }) {
   )
 }
 
-function findingTitle(kind: 'repeated-lookup' | 'failed-fallback' | 'repeated-status') {
+function findingTitle(kind: 'repeated-lookup' | 'failed-fallback' | 'repeated-status' | 'unused-result' | 'cold-prefix') {
   if (kind === 'repeated-lookup') return 'Repeated lookup'
   if (kind === 'failed-fallback') return 'Failed action with a fallback'
+  if (kind === 'unused-result') return 'Unused tool result'
+  if (kind === 'cold-prefix') return 'Unstable prompt prefix'
   return 'Repeated status update'
 }
 
@@ -550,9 +568,9 @@ function App() {
       <section>
         <h2>Run trace JSON</h2>
         <p>
-          Paste the transcript JSON. The sample shape has schemaVersion and
-          value.entries. Each entry has a kind, the text, and timestampMs. You
-          can also send the prompt below and paste that reply.
+          Paste the transcript JSON, or send the prompt below and paste that reply.
+          The reply should name each tool call, say whether its result was used,
+          and include the token counts and whether the prompt prefix stayed stable.
         </p>
         <pre className="prompt-text run-trace-prompt">{RUN_TRACE_PROMPT}</pre>
         <button type="button" onClick={copyPrompt}>
@@ -567,7 +585,7 @@ function App() {
           <textarea
             value={traceText}
             onChange={(event) => setTraceText(event.target.value)}
-            placeholder='{"task": null, "input": null, "steps": null, "toolCalls": null, "finalResult": null, "start": null, "end": null}'
+            placeholder='{"task": null, "input": null, "outputRequirements": null, "steps": [], "finalResult": null}'
             spellCheck={false}
           />
         </label>
@@ -592,12 +610,25 @@ function App() {
                             <span key={`${step.number}-${index}`} className="tool-call">
                               {call.name ?? 'Unnamed tool'}. Arguments: {call.arguments ?? 'not in this trace'}.
                               Result: {call.result ?? 'not in this trace'}.
+                              {call.resultChars != null ? ` ${call.resultChars.toLocaleString('en-US')} characters.` : ''}
+                              {call.usedLater === false ? ' Later steps did not use this result.' : ''}
                             </span>
                           ))}
                     </p>
                     <p>
                       <span className="step-label">Result.</span> {step.result ?? 'Not in this trace.'}
                     </p>
+                    {step.tokens && (
+                      <p>
+                        <span className="step-label">Tokens.</span> New input {step.tokens.newInput ?? '—'}, cache
+                        reads {step.tokens.cacheReads ?? '—'}, cache writes {step.tokens.cacheWrites ?? '—'}, output{' '}
+                        {step.tokens.output ?? '—'}.
+                        {step.prefixStable === false ? ' The prompt prefix was paraphrased.' : ''}
+                      </p>
+                    )}
+                    {!step.tokens && step.prefixStable === false && (
+                      <p>The prompt prefix was paraphrased.</p>
+                    )}
                   </li>
                 ))}
               </ol>
