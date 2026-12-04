@@ -117,6 +117,12 @@ function runLabel(run: SavedRun) {
   return `${time} · ${run.passed ? 'passed' : 'did not pass'}`
 }
 
+function taskHeading(task: string) {
+  const trimmed = task.trim()
+  if (trimmed.length <= 140) return trimmed
+  return `${trimmed.slice(0, 140)}…`
+}
+
 const TOKEN_ROWS: { label: string; key: keyof StoredTokens }[] = [
   { label: 'Total tokens', key: 'total' },
   { label: 'New input', key: 'newInput' },
@@ -515,6 +521,97 @@ function App() {
         Try the sanitized sample
       </button>
 
+      <section id="saved-runs">
+        <h2>Saved runs</h2>
+        <p>These stay in this browser. Each saved run is listed below.</p>
+        {loadingSavedRuns ? (
+          <p>Loading saved runs…</p>
+        ) : loadError ? (
+          <p className="note bad">{loadError}</p>
+        ) : savedTasks.length === 0 ? (
+          <p>No analyzed runs are saved in this browser yet.</p>
+        ) : (
+          savedTasks.map((item) => {
+            const choice = compareChoice[item.task] ?? {
+              left: item.runs[0]?.id ?? '',
+              right: item.runs[1]?.id ?? item.runs[0]?.id ?? '',
+            }
+            const left = item.runs.find((run) => run.id === choice.left)
+            const right = item.runs.find((run) => run.id === choice.right)
+            const comparable =
+              left &&
+              right &&
+              left.id !== right.id &&
+              left.tokens &&
+              right.tokens &&
+              Array.isArray(left.steps) &&
+              Array.isArray(right.steps)
+            return (
+              <div key={item.task} className="saved-task">
+                <h3>{taskHeading(item.task)}</h3>
+                <p>{item.runs.length === 1 ? '1 saved run' : `${item.runs.length} saved runs`}.</p>
+                <ul className="saved-run-list">
+                  {item.runs.map((run) => (
+                    <li key={run.id}>
+                      {runLabel(run)}
+                      {run.tokens ? ` · ${formatCount(run.tokens.total)} total tokens` : ''}
+                    </li>
+                  ))}
+                </ul>
+                {item.runs.length < 2 ? (
+                  <p>Save another run of this task to compare it.</p>
+                ) : (
+                  <>
+                    <div className="compare-picks">
+                      <label className="trace-field">
+                        Run A
+                        <select
+                          value={choice.left}
+                          onChange={(event) =>
+                            setCompareChoice((current) => ({
+                              ...current,
+                              [item.task]: { ...choice, left: event.target.value },
+                            }))
+                          }
+                        >
+                          {item.runs.map((run) => (
+                            <option key={run.id} value={run.id}>
+                              {runLabel(run)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="trace-field">
+                        Run B
+                        <select
+                          value={choice.right}
+                          onChange={(event) =>
+                            setCompareChoice((current) => ({
+                              ...current,
+                              [item.task]: { ...choice, right: event.target.value },
+                            }))
+                          }
+                        >
+                          {item.runs.map((run) => (
+                            <option key={run.id} value={run.id}>
+                              {runLabel(run)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {comparable && (
+                      <RunComparison left={left} right={right} />
+                    )}
+                  </>
+                )}
+              </div>
+            )
+          })
+        )}
+      </section>
+
+
       <section id="usage-csv">
         <h2>Usage events CSV</h2>
         <p>From Cursor:</p>
@@ -803,79 +900,6 @@ function App() {
         )}
       </section>
 
-      <section id="saved-runs">
-        <h2>Saved runs</h2>
-        {loadingSavedRuns ? (
-          <p>Loading saved runs…</p>
-        ) : loadError ? (
-          <p className="note bad">{loadError}</p>
-        ) : savedTasks.length === 0 ? (
-          <p>No analyzed runs are saved in this browser yet.</p>
-        ) : (
-          savedTasks.map((item) => {
-            const choice = compareChoice[item.task] ?? {
-              left: item.runs[0]?.id ?? '',
-              right: item.runs[1]?.id ?? item.runs[0]?.id ?? '',
-            }
-            const left = item.runs.find((run) => run.id === choice.left)
-            const right = item.runs.find((run) => run.id === choice.right)
-            const comparable = left && right && left.id !== right.id
-            return (
-              <div key={item.task} className="saved-task">
-                <h3>{item.task}</h3>
-                <p>{item.runs.length === 1 ? '1 saved run' : `${item.runs.length} saved runs`}.</p>
-                {item.runs.length < 2 ? (
-                  <p>Save another run of this task to compare it.</p>
-                ) : (
-                  <>
-                    <div className="compare-picks">
-                      <label className="trace-field">
-                        Run A
-                        <select
-                          value={choice.left}
-                          onChange={(event) =>
-                            setCompareChoice((current) => ({
-                              ...current,
-                              [item.task]: { ...choice, left: event.target.value },
-                            }))
-                          }
-                        >
-                          {item.runs.map((run) => (
-                            <option key={run.id} value={run.id}>
-                              {runLabel(run)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="trace-field">
-                        Run B
-                        <select
-                          value={choice.right}
-                          onChange={(event) =>
-                            setCompareChoice((current) => ({
-                              ...current,
-                              [item.task]: { ...choice, right: event.target.value },
-                            }))
-                          }
-                        >
-                          {item.runs.map((run) => (
-                            <option key={run.id} value={run.id}>
-                              {runLabel(run)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                    {comparable && (
-                      <RunComparison left={left} right={right} />
-                    )}
-                  </>
-                )}
-              </div>
-            )
-          })
-        )}
-      </section>
     </main>
   )
 }

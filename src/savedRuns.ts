@@ -207,7 +207,37 @@ async function updateSavedTasks(update?: (tasks: SavedTask[]) => SavedTask[]): P
   }
 }
 
-export function loadSavedTasks(): Promise<SavedTask[]> {
+function requestTasks<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(DATABASE_NAME, 1)
+    open.onupgradeneeded = () => {
+      const database = open.result
+      if (!database.objectStoreNames.contains(TASK_STORE)) {
+        database.createObjectStore(TASK_STORE, { keyPath: 'task' })
+      }
+    }
+    open.onerror = () => reject(open.error ?? new Error('The saved-run database could not be opened.'))
+    open.onblocked = () => reject(new Error('The saved-run database is open in another tab.'))
+    open.onsuccess = () => {
+      const database = open.result
+      const transaction = database.transaction(TASK_STORE, mode)
+      const request = run(transaction.objectStore(TASK_STORE))
+      request.onerror = () => reject(request.error)
+      transaction.onabort = () => reject(transaction.error)
+      request.onsuccess = () => {
+        const result = request.result
+        transaction.oncomplete = () => {
+          database.close()
+          resolve(result)
+        }
+      }
+    }
+  })
+}
+
+export async function loadSavedTasks(): Promise<SavedTask[]> {
+  const saved = (await requestTasks('readonly', (store) => store.getAll())).filter(isSavedTask)
+  if (saved.length > 0 || readLegacyTasks().length === 0) return saved
   return updateSavedTasks()
 }
 
