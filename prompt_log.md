@@ -4,6 +4,8 @@ Append each prompt used to change this app or the incident-digest bot.
 
 ## 2026-12-04
 
+Also the prompt given outputted at the end, should address all the issues, but is segmented so that the grokbot understands each issue in the workflow. the prompt outputted should be enough depth so that the grokbot can effectively address all the issues in its workflow. implmeent these changes and push it to the vercel site.
+
 Ok so change the prompt on the grok optimization project, so that it can request all of this info from grokbot, which will make the analysis more insightful, so that the propmt the web app outputs at the end can directly address these issues. push all these changes onto the vercel site.
 
 ## 2026-12-02

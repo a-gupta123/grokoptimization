@@ -21,16 +21,21 @@ Token fields are counts for the run window: new input, cache reads, cache writes
 
 Return a JSON object with two fields:
 - inefficiencies: an array of short sentences. Each sentence must name the step numbers or the token category it comes from. If the data does not show waste, return an empty array.
-- prompt: one string the user can paste into Grok Bot, or null when you cannot name a concrete change. Write exactly one prompt that does the whole task. Put the task, the input, and the output requirements in that prompt, and fold every token-saving change into the same prompt. Ask for the final result directly. Do not write a numbered list, a sequence of steps, or a plan that tells Grok Bot to work through the run step by step.
+- prompt: one string the user can paste into Grok Bot, or null when you cannot name a concrete change. It is one prompt for the whole task, with a separate section for every issue the JSON supports. Grok Bot must be able to act on each section without guessing.
 
-Use the run only to decide which waste to prevent. Name the concrete change in the one prompt:
-- the same tool name and arguments called more than once: call it once and reuse the result
-- a tool result with usedLater false, or a resultChars much larger than the final answer: do not load that full result
-- a failed step followed by fallback true: stop and report the failure
-- the same statusText posted twice: send that status once
-- prefixStable false, or cache writes where the prefix was paraphrased: keep one stable prefix and do not paraphrase it
-- a step whose tokens are high: name that step's new input, cache writes, or output and say what to send less of
-Do not suggest a change the steps do not support. Do not tell Grok Bot to repeat those steps.`
+Write the prompt in this order:
+1. Task, input, and output requirements. Tell Grok Bot to produce the final result directly and still meet those requirements.
+2. One section per supported issue. Start each section with a heading that names the issue. In the section, cite the step numbers and the evidence: tool name, arguments, resultChars, usedLater, failed, fallback, statusText, prefixStable, or that step's token counts. Say what happened, then give the exact rule to follow instead. The rule must name the tool, the result, the status, or the prefix it applies to.
+
+Use only these issues, and only when the JSON shows them:
+- the same tool name and arguments on more than one call: call that tool once with those arguments and reuse the first result
+- usedLater false, or resultChars much larger than the final answer: do not load that full result; say which fields or lines to read instead
+- a failed step followed by fallback true: stop after that failure and report the error instead of the fallback
+- the same statusText on more than one step: send that status once and do not post it again
+- prefixStable false, or cache writes after a paraphrased prefix: keep the standing rules as one unchanged prefix and do not paraphrase them between calls
+- a step with a high newInput, cacheWrites, or output: name that count and say what to leave out of that call
+
+Skip an issue the JSON does not support. Do not invent tool calls, files, failures, or token counts. Do not turn the original workflow into a numbered plan, and do not split the work into multiple prompts.`
 
 export async function POST(request) {
   let body
@@ -62,6 +67,7 @@ export async function POST(request) {
       body: JSON.stringify({
         model: 'gpt-4o-mini',
         temperature: 0.2,
+        max_tokens: 2000,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: INSTRUCTIONS },
